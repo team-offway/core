@@ -90,8 +90,10 @@ public record PolicySnapshot(
         if (!Objects.equals(checkedOn, after.checkedOn)) {
             changes.add("확인일 %s → %s".formatted(orNone(checkedOn), orNone(after.checkedOn)));
         }
+        // 주소 값은 싣지 않는다 — 추가·삭제 알림과 같은 판단이다. 디스코드가 미리보기를 펼치고, 바뀐 값은
+        // 백오피스에서 본다.
         if (!Objects.equals(applyUrl, after.applyUrl)) {
-            changes.add("신청 주소 %s → %s".formatted(orNone(applyUrl), orNone(after.applyUrl)));
+            changes.add("신청 주소 수정");
         }
         if (!Objects.equals(benefitDetail, after.benefitDetail)) {
             changes.add("혜택 상세 수정");

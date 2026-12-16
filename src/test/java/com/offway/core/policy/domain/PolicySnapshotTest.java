@@ -62,6 +62,15 @@ class PolicySnapshotTest {
         assertEquals(List.of("혜택 상세 수정"), before.changesTo(after));
     }
 
+    /** 주소 값을 실으면 디스코드가 미리보기를 펼친다 — 추가·삭제 알림처럼 바뀐 사실만 싣는다. */
+    @Test
+    void 신청_주소는_값_없이_바뀐_사실만_싣는다() {
+        PolicySnapshot before = PolicySnapshot.of(반값여행().build());
+        PolicySnapshot after = PolicySnapshot.of(반값여행().applyUrl("https://www.gangjin.go.kr").build());
+
+        assertEquals(List.of("신청 주소 수정"), before.changesTo(after));
+    }
+
     @Test
     void 기간이_비면_상시로_읽는다() {
         PolicySnapshot open = PolicySnapshot.of(반값여행().periodStart(null).periodEnd(null).build());
