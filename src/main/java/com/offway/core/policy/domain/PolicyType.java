@@ -15,7 +15,7 @@ import java.util.Optional;
  * 실제 모수가 프로그램마다 달라 안 되는 지역에 뱃지가 나갔다 — 반값여행은 16곳뿐인데 89곳에 붙어 73곳이 거짓이었다.
  * 참여 지자체를 확보한 정책부터 전용 태그로 좁힌다(#217).
  *
- * <p>확인된 모수: 반값여행 16 · 숙박세일페스타 85 · 디지털관광주민증 52 · 근로자휴가지원 전국.
+ * <p>확인된 모수: 반값여행 3 · 숙박세일페스타 85 · 디지털관광주민증 52 · 지역사랑 철도여행 47 · 근로자휴가지원 전국.
  * <b>89 에서 빼고 더해 추정하지 않는다</b> — 프로그램마다 기준이 다르다.
  */
 public enum PolicyType {
@@ -38,8 +38,13 @@ public enum PolicyType {
     /** 근로자 휴가지원 — 휴가비 지원. */
     WORKER_VACATION("근로자 휴가비 지원", RegionTagType.POPULATION_DECLINE, null),
 
-    /** KTX·SRT 할인 — 철도 운임 할인. */
-    RAIL_DISCOUNT("KTX·SRT 할인", RegionTagType.POPULATION_DECLINE, null),
+    /**
+     * 코레일 지역사랑 철도여행 — 협약 인구감소지역으로 가는 열차 운임 50%(#627).
+     *
+     * <p>전용 자유여행상품을 코레일톡에서 사고, 지정 관광지에서 QR 로 방문 인증하면 운임 절반을 할인쿠폰으로
+     * 돌려받는다. 대상은 협약 지자체뿐이라 89곳이 아니라 전용 태그를 본다.
+     */
+    RAIL_DISCOUNT("열차 운임 50%", RegionTagType.REGIONAL_RAIL_TRAVEL, null),
 
     /** 로컬100·관광두레 — 로컬 여행 콘텐츠. */
     LOCAL_TOURISM("로컬100·관광두레", RegionTagType.POPULATION_DECLINE, null),

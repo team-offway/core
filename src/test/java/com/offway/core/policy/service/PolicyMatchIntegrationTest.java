@@ -175,6 +175,8 @@ class PolicyMatchIntegrationTest {
         // 숫자가 틀어지면 시드 SQL 의 조인이나 지역 시드가 바뀐 것이다.
         assertEquals(3, regionTagRepository.countByTag(RegionTagType.REGIONAL_VOUCHER), "반값여행 지금 신청 가능 3곳");
         assertEquals(85, regionTagRepository.countByTag(RegionTagType.STAY_FESTA), "비수도권 인구감소지역 85곳");
+        assertEquals(47, regionTagRepository.countByTag(RegionTagType.REGIONAL_RAIL_TRAVEL),
+                "지역사랑 철도여행 협약 48곳 중 인구감소지역 47곳");
         assertEquals(89, regionTagRepository.countByTag(RegionTagType.POPULATION_DECLINE), "행안부 고시 89곳");
     }
 }
