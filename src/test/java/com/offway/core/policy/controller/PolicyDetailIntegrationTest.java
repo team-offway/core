@@ -30,12 +30,12 @@ class PolicyDetailIntegrationTest {
     private com.offway.core.policy.repository.PolicyRepository policyRepository;
 
     @Test
-    void 반값여행_상세는_되는_지역_25곳만_반환한다() throws Exception {
+    void 반값여행_상세는_지금_신청_가능한_지역만_반환한다() throws Exception {
         // 예전에는 89곳을 돌려줬다. 실제 대상만 돌려줘야 그 목록을 보고 계획한 사용자가 사전 신청
         // 단계에서 대상이 아님을 알게 되는 일이 없다(#217).
         //
-        // 16곳으로 시작해 25곳이 됐다(#345). 늘어난 것을 못 따라가면 거짓 뱃지가 아니라 거짓 음성이 된다 —
-        // 받을 수 있는 50% 환급을 모르고 지나간다. 이 숫자가 틀어지면 시드가 공고와 어긋난 것이다.
+        // 16곳으로 시작해 25곳이 됐고(#345), 연말에는 신청을 받는 3곳만 남았다(#627). 마감된 곳을 남기면
+        // 거짓 뱃지, 새 곳을 못 따라가면 거짓 음성이다. 이 숫자가 틀어지면 시드가 공고와 어긋난 것이다.
         mockMvc.perform(get("/api/v1/policies/{id}", 1))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("OK"))
@@ -44,8 +44,10 @@ class PolicyDetailIntegrationTest {
                 .andExpect(jsonPath("$.data.badgeText").value("여행경비 50% 환급"))
                 .andExpect(jsonPath("$.data.period.start").value("2026-04-07"))
                 .andExpect(jsonPath("$.data.period.end").value("2026-11-30"))
-                .andExpect(jsonPath("$.data.regions.length()").value(25))
-                .andExpect(jsonPath("$.data.regions[?(@.name == '완도군 · 전남광주통합특별시')]", hasSize(1)))
+                .andExpect(jsonPath("$.data.regions.length()").value(3))
+                .andExpect(jsonPath("$.data.regions[?(@.name == '강진군 · 전남광주통합특별시')]", hasSize(1)))
+                // 마감된 지역은 빠졌다 — 남아 있으면 마감된 곳에 환급 뱃지가 뜬다.
+                .andExpect(jsonPath("$.data.regions[?(@.name == '완도군 · 전남광주통합특별시')]", hasSize(0)))
                 .andExpect(jsonPath("$.data.regions[?(@.name == '가평군 · 경기도')]", hasSize(0)));
     }
 
