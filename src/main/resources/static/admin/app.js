@@ -30,7 +30,7 @@ const POLICY_TYPES = [
     {value: 'REGIONAL_VOUCHER', name: '지역사랑 휴가지원(반값여행)', badge: '여행경비 50% 환급', scope: '참여 지자체만'},
     {value: 'STAY_FESTA', name: '숙박세일페스타', badge: '숙박 할인', scope: '비수도권 인구감소지역'},
     {value: 'WORKER_VACATION', name: '근로자 휴가지원', badge: '근로자 휴가비 지원', scope: '인구감소지역 89곳'},
-    {value: 'RAIL_DISCOUNT', name: 'KTX·SRT 할인', badge: 'KTX·SRT 할인', scope: '인구감소지역 89곳'},
+    {value: 'RAIL_DISCOUNT', name: '지역사랑 철도여행', badge: '열차 운임 50%', scope: '코레일 협약 지자체만'},
     {value: 'LOCAL_TOURISM', name: '로컬100·관광두레', badge: '로컬100·관광두레', scope: '인구감소지역 89곳'},
     {value: 'RURAL', name: '농촌체험·치유관광', badge: '농촌체험·치유관광', scope: '인구감소지역 89곳'},
 ];
