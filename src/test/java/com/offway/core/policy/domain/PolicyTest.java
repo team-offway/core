@@ -6,7 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.offway.core.region.domain.RegionTagType;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -116,17 +119,72 @@ class PolicyTest {
         assertThrows(PolicyException.class, () -> policy.update(
                 PolicyType.STAY_FESTA, "이름", null, null,
                 LocalDate.of(2026, 12, 31), LocalDate.of(2026, 1, 1),
-                null, null, true, null, "박세빈"));
+                null, null, true, null, null, "박세빈"));
     }
 
     @Test
     void 고치면_감사_흔적이_남는다() {
         Policy policy = valid().build();
 
-        policy.update(PolicyType.STAY_FESTA, "새 이름", null, null, null, null, null, null, true, null, "박세빈");
+        policy.update(PolicyType.STAY_FESTA, "새 이름", null, null, null, null, null, null, true, null, null, "박세빈");
 
         assertEquals("박세빈", policy.getUpdatedBy());
         assertEquals("새 이름", policy.getName());
+    }
+
+    // ── 지역을 정책마다 고르는 분류(#631) ─────────────────────────────────
+
+    private static Policy.PolicyBuilder 지자체_혜택(Long... regionIds) {
+        return Policy.builder()
+                .type(PolicyType.LOCAL_EVENT)
+                .name("화천산천어축제 상품권 환원")
+                .regionIds(List.of(regionIds));
+    }
+
+    @Test
+    void 지역을_고르는_분류는_하나_이상_골라야_한다() {
+        // 안 고르면 저장은 되는데 어디에도 안 뜬다 — "등록했는데 왜 안 나오지" 가 된다.
+        PolicyException e = assertThrows(PolicyException.class, () -> 지자체_혜택().build());
+
+        assertEquals(PolicyErrorCode.NO_REGION_PICKED, e.errorCode());
+    }
+
+    @Test
+    void 고른_지역에만_뜬다() {
+        Policy policy = 지자체_혜택(7L).build();
+        Set<RegionTagType> 인구감소지역 = Set.of(RegionTagType.POPULATION_DECLINE);
+
+        assertTrue(policy.appliesTo(7L, 인구감소지역));
+        // 89곳 태그가 붙은 지역이어도 고르지 않았으면 안 뜬다 — 분류의 태그는 후보일 뿐이다.
+        assertFalse(policy.appliesTo(8L, 인구감소지역));
+    }
+
+    @Test
+    void 지역을_분류가_정하면_태그로_판정한다() {
+        Policy policy = valid().build();
+
+        assertTrue(policy.appliesTo(1L, Set.of(PolicyType.STAY_FESTA.targetTag())));
+        assertFalse(policy.appliesTo(1L, Set.of(RegionTagType.POPULATION_DECLINE)));
+    }
+
+    /** 분류를 바꿔 저장했는데 이전 선택이 남으면 대상 지역의 출처가 둘이 된다. */
+    @Test
+    void 지역을_분류가_정하는_분류로_바꾸면_고른_지역을_비운다() {
+        Policy policy = 지자체_혜택(7L, 8L).build();
+
+        policy.update(PolicyType.STAY_FESTA, "이름", null, null, null, null, null, null, true, null, List.of(7L), "박세빈");
+
+        assertTrue(policy.getRegionIds().isEmpty());
+    }
+
+    @Test
+    void 고른_지역이_하나라도_겹쳐야_같은_지역에_뜬다() {
+        Policy policy = 지자체_혜택(7L, 8L).build();
+
+        assertTrue(policy.sharesRegionWith(List.of(8L, 9L)));
+        assertFalse(policy.sharesRegionWith(List.of(9L)));
+        // 분류가 지역을 정하면 같은 분류끼리는 늘 같은 지역이다.
+        assertTrue(valid().build().sharesRegionWith(List.of()));
     }
 
     // ── 뱃지 겹침 ─────────────────────────────────────────────────────────

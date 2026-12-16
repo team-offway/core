@@ -36,7 +36,10 @@ public class PolicyService {
         Policy policy = policyRepository.findById(id)
                 .filter(Policy::isVerified)
                 .orElseThrow(PolicyException::notFound);
-        List<Long> regionIds = regionQuery.idsWithTag(policy.getType().targetTag());
+        // 지역을 정책마다 고르는 분류는 고른 지역이, 나머지는 분류의 태그가 대상이다(#631).
+        List<Long> regionIds = policy.getType().picksRegions()
+                ? List.copyOf(policy.getRegionIds())
+                : regionQuery.idsWithTag(policy.getType().targetTag());
         List<Region> regions = regionQuery.byIds(regionIds);
         return new PolicyWithRegions(policy, regions);
     }
@@ -48,7 +51,7 @@ public class PolicyService {
      */
     public List<Policy> matchForRegion(Long regionId, LocalDate travelDate) {
         Set<RegionTagType> regionTags = Set.copyOf(regionQuery.tagsOf(regionId));
-        return match(regionTags, travelDate);
+        return match(policyRepository.findAllVerified(), regionId, regionTags, travelDate);
     }
 
     /**
@@ -68,7 +71,7 @@ public class PolicyService {
 
         Map<Long, List<Policy>> matched = new HashMap<>();
         tagsByRegion.forEach((regionId, tags) -> {
-            List<Policy> policies = match(verified, tags, travelDate);
+            List<Policy> policies = match(verified, regionId, tags, travelDate);
             if (!policies.isEmpty()) {
                 matched.put(regionId, policies);
             }
@@ -76,14 +79,14 @@ public class PolicyService {
         return matched;
     }
 
-    private List<Policy> match(Set<RegionTagType> regionTags, LocalDate travelDate) {
-        return match(policyRepository.findAllVerified(), regionTags, travelDate);
-    }
-
-    /** 매칭 규칙 한 곳 — 지역 태그 ∩ 정책 대상 태그 + 기간 유효. 단건·일괄이 같은 규칙을 쓰게 여기로 모은다. */
-    private static List<Policy> match(List<Policy> verified, Set<RegionTagType> regionTags, LocalDate travelDate) {
+    /**
+     * 매칭 규칙 한 곳 — 이 지역에 뜨는가 + 기간 유효. 단건·일괄이 같은 규칙을 쓰게 여기로 모은다. "이 지역에
+     * 뜨는가" 는 정책이 답한다({@link Policy#appliesTo}) — 지역을 분류가 정하는지 정책마다 고르는지에 따라 다르다.
+     */
+    private static List<Policy> match(
+            List<Policy> verified, long regionId, Set<RegionTagType> regionTags, LocalDate travelDate) {
         return verified.stream()
-                .filter(policy -> regionTags.contains(policy.getType().targetTag()))
+                .filter(policy -> policy.appliesTo(regionId, regionTags))
                 .filter(policy -> policy.isActiveOn(travelDate))
                 .toList();
     }

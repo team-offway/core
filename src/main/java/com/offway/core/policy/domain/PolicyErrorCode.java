@@ -37,7 +37,13 @@ public enum PolicyErrorCode implements ErrorCode {
      * 말</b>이 된다. 사용자가 할 일(잠시 뒤 다시)도 다르다.
      */
     CONCURRENT_SAVE("POLICY-005", ErrorCategory.CONFLICT,
-            "같은 분류를 다른 관리자가 저장하고 있습니다. 잠시 후 다시 시도해 주세요.");
+            "같은 분류를 다른 관리자가 저장하고 있습니다. 잠시 후 다시 시도해 주세요."),
+
+    /** 지역을 정책마다 고르는 분류인데 하나도 안 골랐다(#631) — 저장해도 어디에도 안 뜬다. */
+    NO_REGION_PICKED("POLICY-006", ErrorCategory.BAD_REQUEST, "대상 지역을 하나 이상 골라 주세요."),
+
+    /** 고를 수 없는 지역이 섞였다(#631) — 인구감소지역 89곳 밖이거나 없는 지역이다. */
+    REGION_NOT_PICKABLE("POLICY-007", ErrorCategory.BAD_REQUEST, "고를 수 없는 지역이 포함되어 있습니다.");
 
     private final String code;
     private final ErrorCategory category;

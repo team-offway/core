@@ -17,6 +17,7 @@ import lombok.Builder;
  * @param badgeText 분류가 소유하는 뱃지 문구 — <b>고칠 수 없는 값</b>이다. 분류를 바꾸면 함께 바뀐다는
  *     것을 화면이 보여주려고 함께 내린다
  * @param updatedBy 마지막으로 고친 어드민. <b>seed 로 들어온 행은 null</b> 이다 — 사람이 손댄 적이 없다
+ * @param regionIds 정책마다 고른 대상 지역(#631). 지역을 분류가 정하는 정책은 빈 목록이다
  */
 @Builder
 public record AdminPolicyResponse(
@@ -32,7 +33,8 @@ public record AdminPolicyResponse(
         @Schema(example = "https://ktostay.visitkorea.or.kr", nullable = true) String applyUrl,
         @Schema(example = "true") boolean verified,
         @Schema(example = "2026-08-28", nullable = true) LocalDate checkedOn,
-        @Schema(example = "박세빈", nullable = true) String updatedBy) {
+        @Schema(example = "박세빈", nullable = true) String updatedBy,
+        @Schema(example = "[12, 45]") List<Long> regionIds) {
 
     /**
      * 빌더로 조립하는 이유 — 문자열 필드가 다섯이고 {@code LocalDate} 가 셋이라, 위치 인수면 순서가
@@ -53,6 +55,7 @@ public record AdminPolicyResponse(
                 .verified(policy.isVerified())
                 .checkedOn(policy.getCheckedOn())
                 .updatedBy(policy.getUpdatedBy())
+                .regionIds(policy.getRegionIds().stream().sorted().toList())
                 .build();
     }
 
