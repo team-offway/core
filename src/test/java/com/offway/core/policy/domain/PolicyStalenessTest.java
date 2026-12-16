@@ -121,10 +121,36 @@ class PolicyStalenessTest {
     @Test
     void 예고와_요약을_가른다() {
         // 예고는 날마다 돌고 방치는 주 1회다 — 이 구분이 틀리면 방치 알림이 매일 온다.
-        assertTrue(PolicyStaleness.EXPIRING_SOON.isExpiryNotice());
-        assertTrue(PolicyStaleness.EXPIRES_TODAY.isExpiryNotice());
-        assertTrue(!PolicyStaleness.EXPIRED.isExpiryNotice());
-        assertTrue(!PolicyStaleness.UNVERIFIED.isExpiryNotice());
-        assertTrue(!PolicyStaleness.STALE_CHECK.isExpiryNotice());
+        assertEquals(PolicyAlertKind.EXPIRY, PolicyStaleness.EXPIRING_SOON.kind());
+        assertEquals(PolicyAlertKind.EXPIRY, PolicyStaleness.EXPIRES_TODAY.kind());
+        assertEquals(PolicyAlertKind.START, PolicyStaleness.STARTS_TODAY.kind());
+        assertEquals(PolicyAlertKind.NEGLECT, PolicyStaleness.EXPIRED.kind());
+        assertEquals(PolicyAlertKind.NEGLECT, PolicyStaleness.UNVERIFIED.kind());
+        assertEquals(PolicyAlertKind.NEGLECT, PolicyStaleness.STALE_CHECK.kind());
+    }
+
+    private static Policy 시작하는_정책(LocalDate periodStart, boolean verified) {
+        return Policy.builder()
+                .type(PolicyType.STAY_FESTA)
+                .name("겨울 숙박세일페스타")
+                .periodStart(periodStart)
+                .periodEnd(periodStart.plusDays(30))
+                .verified(verified)
+                .checkedOn(오늘)
+                .build();
+    }
+
+    /** 미리 만들어 둔 다음 시즌이 오늘 켜진다 — 그날 하루만 알린다(#627). */
+    @Test
+    void 시작일_당일에만_오늘부터_노출을_알린다() {
+        assertEquals(Optional.of(PolicyStaleness.STARTS_TODAY), PolicyStaleness.of(시작하는_정책(오늘, true), 오늘));
+        assertEquals(Optional.empty(), PolicyStaleness.of(시작하는_정책(오늘.minusDays(1), true), 오늘), "어제 시작");
+        assertEquals(Optional.empty(), PolicyStaleness.of(시작하는_정책(오늘.plusDays(1), true), 오늘), "내일 시작");
+    }
+
+    /** 미검증이면 시작일이 와도 안 뜨므로 "오늘부터" 라고 하면 거짓말이다 — 그쪽은 미검증으로 걸린다. */
+    @Test
+    void 미검증이면_시작일이어도_오늘부터라고_하지_않는다() {
+        assertEquals(Optional.of(PolicyStaleness.UNVERIFIED), PolicyStaleness.of(시작하는_정책(오늘, false), 오늘));
     }
 }

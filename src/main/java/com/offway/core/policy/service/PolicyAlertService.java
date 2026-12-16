@@ -2,6 +2,7 @@ package com.offway.core.policy.service;
 
 import com.offway.core.common.notification.Notifier;
 import com.offway.core.policy.domain.PolicyAlert;
+import com.offway.core.policy.domain.PolicyAlertKind;
 import com.offway.core.policy.repository.PolicyRepository;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -26,6 +27,7 @@ import org.springframework.stereotype.Service;
  *
  * <ul>
  *   <li><b>종료 예고</b>는 매일 돌지만 D-14 · D-7 · 당일에만 걸린다. 안 고쳐도 더 울리지 않는다
+ *   <li><b>오늘부터 노출</b>도 매일 돌지만 시작일 하루에만 걸린다(#627)
  *   <li><b>방치 요약</b>은 주 1회다. 종료됐거나 미검증인 정책은 고칠 때까지 계속 걸리므로, 매일 보내면
  *       며칠 만에 아무도 안 본다 — 그러면 알림이 없는 것과 같다
  * </ul>
@@ -60,37 +62,20 @@ public class PolicyAlertService {
     private final Notifier notifier;
 
     /**
-     * 알림 종류 — <b>제목과 담을 것을 한 몸으로</b> 든다.
+     * 날마다 보는 두 가지 — 곧 끝나는 것과 오늘부터 켜지는 것(#627).
      *
-     * <p>둘을 따로 넘기면 {@code send("정책 종료 예고", false)} 처럼 <b>제목과 실제 내용이 어긋난 조합도
-     * 컴파일된다.</b> 받는 사람은 제목을 믿고 읽으므로, 그 어긋남은 "종료 예고" 라며 미검증 정책을
-     * 보여주는 형태로 나타난다.
+     * <p><b>한 통으로 섞지 않는다.</b> 끝나 가는 것은 손볼 일이고 켜지는 것은 소식이라, 한 제목 아래 두면
+     * 어느 쪽인지 줄마다 읽어야 가린다. 대개 둘 다 비어 아무것도 안 나간다.
      */
-    enum AlertKind {
-
-        /** 곧 끝나는 정책 — 날마다 보되 정해진 예고일에만 걸린다. */
-        EXPIRY("정책 종료 예고", true),
-
-        /** 끝났거나 미검증이거나 확인이 낡은 것 — 고칠 때까지 계속 걸리므로 주 1회로 묶는다. */
-        NEGLECT("손봐야 할 정책", false);
-
-        private final String title;
-        private final boolean expiryNotice;
-
-        AlertKind(String title, boolean expiryNotice) {
-            this.title = title;
-            this.expiryNotice = expiryNotice;
-        }
-    }
-
     @Scheduled(cron = EXPIRY_CRON, zone = "Asia/Seoul")
-    public void notifyExpiring() {
-        send(AlertKind.EXPIRY);
+    public void notifyDaily() {
+        send(PolicyAlertKind.EXPIRY);
+        send(PolicyAlertKind.START);
     }
 
     @Scheduled(cron = NEGLECT_CRON, zone = "Asia/Seoul")
     public void notifyNeglected() {
-        send(AlertKind.NEGLECT);
+        send(PolicyAlertKind.NEGLECT);
     }
 
     /**
@@ -100,20 +85,20 @@ public class PolicyAlertService {
      * self-invocation 이라 프록시를 안 탄다 — 붙여 봐야 동작하지 않고, 동작하는 것처럼 보이는 표시만
      * 남는다. 조회 한 번이라 Spring Data 가 여는 트랜잭션으로 충분하다.
      *
-     * @param kind 무엇을 담을지 — 제목이 그것과 함께 온다
+     * @param kind 무엇을 담을지 — 아이콘과 제목이 그것과 함께 온다
      */
-    void send(AlertKind kind) {
+    void send(PolicyAlertKind kind) {
         LocalDate today = LocalDate.now(SERVICE_ZONE);
         List<PolicyAlert.Entry> entries =
-                PolicyAlert.entriesOf(policyRepository.findAll(), today, kind.expiryNotice);
+                PolicyAlert.entriesOf(policyRepository.findAll(), today, kind);
 
-        PolicyAlert.of(kind.title, entries, today)
+        PolicyAlert.of(kind, entries, today)
                 .ifPresentOrElse(
                         alert -> {
                             notifier.send(alert.message());
-                            log.info("정책 점검 알림 — {} {}건", kind.title, entries.size());
+                            log.info("정책 점검 알림 — {} {}건", kind.title(), entries.size());
                         },
                         // 0건도 남긴다 — 배치가 돌았는지, 왜 조용한지를 로그만으로 답할 수 있어야 한다.
-                        () -> log.debug("정책 점검 — {} 없음", kind.title));
+                        () -> log.debug("정책 점검 — {} 없음", kind.title()));
     }
 }

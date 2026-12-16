@@ -22,19 +22,26 @@ public enum PolicyStaleness {
      * <p><b>이쪽이 본체다.</b> 만료 후에 알리면 이미 뱃지가 사라진 뒤라, 그 사이 사용자는 받을 수 있는
      * 혜택을 못 본다.
      */
-    EXPIRING_SOON("종료 임박"),
+    EXPIRING_SOON("종료 임박", PolicyAlertKind.EXPIRY),
 
     /** 오늘 끝난다 — 내일부터 뱃지가 사라진다. */
-    EXPIRES_TODAY("오늘 종료"),
+    EXPIRES_TODAY("오늘 종료", PolicyAlertKind.EXPIRY),
 
     /** 이미 끝났는데 아직 그대로다 — 후속 캠페인이 열렸는지 확인해야 한다. */
-    EXPIRED("종료됨"),
+    EXPIRED("종료됨", PolicyAlertKind.NEGLECT),
 
     /** 존재는 확인됐으나 상세·기간이 미확정이라 화면에 안 나간다. */
-    UNVERIFIED("미검증"),
+    /**
+     * 오늘부터 뱃지가 뜬다(#627) — 손볼 것이 아니라 <b>켜졌다는 소식</b>이다.
+     *
+     * <p>다음 시즌 정책은 미리 만들어 두는 것이 정상 작업이다. 그런데 시작일이 되어 실제로 켜졌는지는
+     * 아무도 안 본다 — 날짜를 잘못 넣었어도 아무 일도 안 일어난 것처럼 보인다. 이 줄이 그 날을 알린다.
+     */
+    STARTS_TODAY("오늘부터 노출", PolicyAlertKind.START),
+    UNVERIFIED("미검증", PolicyAlertKind.NEGLECT),
 
     /** 기간은 멀쩡한데 확인한 지 오래됐다 — 기관 페이지는 개편이 잦다. */
-    STALE_CHECK("확인 오래됨");
+    STALE_CHECK("확인 오래됨", PolicyAlertKind.NEGLECT);
 
     /** 종료 예고를 보내는 날. 이 날이 아니면 안 보낸다 — 매일 보내면 며칠 만에 아무도 안 본다. */
     private static final int[] NOTICE_DAYS_BEFORE = {14, 7};
@@ -44,8 +51,12 @@ public enum PolicyStaleness {
 
     private final String label;
 
-    PolicyStaleness(String label) {
+    /** 이 사유가 담길 알림. 사유와 알림 종류를 한 곳이 이어 둬야 제목과 내용이 어긋나지 않는다. */
+    private final PolicyAlertKind kind;
+
+    PolicyStaleness(String label, PolicyAlertKind kind) {
         this.label = label;
+        this.kind = kind;
     }
 
     /** 화면·알림에 그대로 쓸 한글 사유. */
@@ -72,6 +83,10 @@ public enum PolicyStaleness {
             if (isNoticeDay(end, today)) {
                 return Optional.of(EXPIRING_SOON);
             }
+        }
+        // 미검증이면 시작일이 와도 안 뜨므로 "오늘부터" 라고 하면 거짓말이다 — 검증된 것만 본다.
+        if (policy.isVerified() && today.equals(policy.getPeriodStart())) {
+            return Optional.of(STARTS_TODAY);
         }
         if (!policy.isVerified()) {
             return Optional.of(UNVERIFIED);
@@ -108,8 +123,8 @@ public enum PolicyStaleness {
         return checkedOn != null && ChronoUnit.DAYS.between(checkedOn, today) > STALE_CHECK_DAYS;
     }
 
-    /** 날마다 보내는 예고인가 — 나머지는 주 1회 요약으로 묶는다. */
-    public boolean isExpiryNotice() {
-        return this == EXPIRING_SOON || this == EXPIRES_TODAY;
+    /** 이 사유가 어느 알림에 담기는가 — 날마다 보내는 예고·노출 소식과, 주 1회 묶는 방치 요약을 가른다. */
+    public PolicyAlertKind kind() {
+        return kind;
     }
 }

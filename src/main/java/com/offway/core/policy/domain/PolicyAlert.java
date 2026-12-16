@@ -17,10 +17,10 @@ import java.util.stream.Collectors;
  * <p>문구를 도메인이 드는 이유는 <b>무엇을 해야 하는지가 판정과 붙어 있기</b> 때문이다. "확인 부탁" 만
  * 보내면 받는 사람이 출처를 다시 찾아야 하는데, 어디를 봐야 하는지는 사유를 정한 쪽이 안다.
  */
-public record PolicyAlert(String title, List<String> lines) {
+public record PolicyAlert(PolicyAlertKind kind, List<String> lines) {
 
     public PolicyAlert {
-        Objects.requireNonNull(title, "제목은 null 일 수 없습니다.");
+        Objects.requireNonNull(kind, "알림 종류는 null 일 수 없습니다.");
         lines = List.copyOf(lines);
         if (lines.isEmpty()) {
             throw new IllegalArgumentException("보낼 것이 없으면 알림을 만들지 않습니다.");
@@ -30,21 +30,21 @@ public record PolicyAlert(String title, List<String> lines) {
     /**
      * 걸린 정책들로 한 통을 만든다 — <b>없으면 빈 값</b>.
      *
-     * @param title 첫 줄. 이 알림이 무슨 종류인지 채널에서 한눈에 갈리게 한다
+     * @param kind 무슨 알림인가 — 첫 줄의 아이콘과 제목이 여기서 온다. 채널에서 한눈에 갈리게 한다
      * @param entries 정책과 그 사유. 비어 있으면 알림을 만들지 않는다
      * @param today 남은 날·지난 날을 세는 기준
      */
-    public static Optional<PolicyAlert> of(String title, List<Entry> entries, LocalDate today) {
+    public static Optional<PolicyAlert> of(PolicyAlertKind kind, List<Entry> entries, LocalDate today) {
         if (entries.isEmpty()) {
             return Optional.empty();
         }
         return Optional.of(new PolicyAlert(
-                title, entries.stream().map(entry -> entry.describe(today)).toList()));
+                kind, entries.stream().map(entry -> entry.describe(today)).toList()));
     }
 
     /** 디스코드로 나갈 한 덩이. 제목 아래에 사유들이 줄줄이 붙는다. */
     public String message() {
-        return "⚠️ %s %d건\n%s".formatted(title, lines.size(), String.join("\n", lines));
+        return "%s %d건\n%s".formatted(kind.heading(), lines.size(), String.join("\n", lines));
     }
 
     /**
@@ -84,6 +84,7 @@ public record PolicyAlert(String title, List<String> lines) {
                 case EXPIRES_TODAY -> "%s(%s) — 내일부터 뱃지가 사라집니다".formatted(reason.label(), end);
                 case EXPIRED -> "%s(%s, %d일 지남)"
                         .formatted(reason.label(), end, java.time.temporal.ChronoUnit.DAYS.between(end, today));
+                case STARTS_TODAY -> "%s(%s까지)".formatted(reason.label(), end == null ? "상시" : end);
                 case UNVERIFIED -> "%s — 상세·기간이 확정되지 않아 화면에 안 나갑니다".formatted(reason.label());
                 case STALE_CHECK -> "%s(%d일 전) — 기관 페이지 개편 여부를 봐 주세요"
                         .formatted(
@@ -93,11 +94,11 @@ public record PolicyAlert(String title, List<String> lines) {
         }
     }
 
-    /** 사유별로 걸린 정책을 모은다 — 스케줄러가 "예고" 와 "요약" 을 나눠 담을 때 쓴다. */
-    public static List<Entry> entriesOf(List<Policy> policies, LocalDate today, boolean expiryNotice) {
+    /** 그 종류의 알림에 담길 정책을 모은다 — 스케줄러가 예고·노출 소식·요약을 나눠 담을 때 쓴다. */
+    public static List<Entry> entriesOf(List<Policy> policies, LocalDate today, PolicyAlertKind kind) {
         return policies.stream()
                 .flatMap(policy -> PolicyStaleness.of(policy, today).stream()
-                        .filter(reason -> reason.isExpiryNotice() == expiryNotice)
+                        .filter(reason -> reason.kind() == kind)
                         .map(reason -> new Entry(policy, reason)))
                 .collect(Collectors.toList());
     }
