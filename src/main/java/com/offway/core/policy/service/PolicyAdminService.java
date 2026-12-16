@@ -17,6 +17,7 @@ import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -190,7 +191,8 @@ public class PolicyAdminService {
             return;
         }
         Set<Long> pickable = Set.copyOf(regionQuery.idsWithTag(command.type().targetTag()));
-        if (!pickable.containsAll(command.regionIds())) {
+        // null 이 섞이면 아래 containsAll 이 NPE 로 500 을 낸다 — 고를 수 없는 지역과 같은 400 으로 돌린다.
+        if (command.regionIds().stream().anyMatch(Objects::isNull) || !pickable.containsAll(command.regionIds())) {
             log.info("고를 수 없는 지역이 섞였다 분류={} 고른 수={}", command.type(), command.regionIds().size());
             throw PolicyException.regionNotPickable();
         }

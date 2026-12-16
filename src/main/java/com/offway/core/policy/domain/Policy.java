@@ -269,6 +269,9 @@ public class Policy {
         if (regionIds == null || regionIds.isEmpty()) {
             throw PolicyException.noRegionPicked();
         }
+        if (regionIds.stream().anyMatch(Objects::isNull)) {
+            throw PolicyException.regionNotPickable();
+        }
         return Collections.unmodifiableSet(new TreeSet<>(regionIds));
     }
 

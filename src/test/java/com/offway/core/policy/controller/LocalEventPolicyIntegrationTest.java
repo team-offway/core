@@ -112,6 +112,14 @@ class LocalEventPolicyIntegrationTest {
                 .andExpect(jsonPath("$.code").value("POLICY-007"));
     }
 
+    /** 빈 칸(null)이 섞인 요청도 서버 오류가 아니라 같은 400 이다 — 비교 중에 NPE 로 500 이 나던 자리다. */
+    @Test
+    void 지역에_빈_값이_섞이면_400() throws Exception {
+        create(body("빈 값", "[%d, null]".formatted(regionId("화천군"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("POLICY-007"));
+    }
+
     /** 뱃지가 둘 뜨는 것은 같은 지역일 때뿐이다 — 화천 축제와 태백 지원은 함께 켜져도 된다. */
     @Test
     void 지역이_다르면_같은_분류여도_함께_켜진다() throws Exception {
