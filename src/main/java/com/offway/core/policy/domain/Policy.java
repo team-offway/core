@@ -205,6 +205,11 @@ public class Policy {
         return type.badgeText();
     }
 
+    /** 오늘 사용자 화면에 뜨는가(#627) — 저장 직후 알림이 어드민에게 그 사실을 말해 준다. */
+    public PolicyVisibility visibilityOn(LocalDate today) {
+        return PolicyVisibility.of(this, today);
+    }
+
     /**
      * 시작이 종료보다 늦을 수 없다.
      *

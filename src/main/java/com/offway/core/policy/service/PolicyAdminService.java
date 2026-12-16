@@ -2,23 +2,29 @@ package com.offway.core.policy.service;
 
 import com.offway.core.policy.domain.Policy;
 import com.offway.core.policy.domain.PolicyException;
+import com.offway.core.policy.domain.PolicySnapshot;
 import com.offway.core.policy.domain.PolicyType;
+import com.offway.core.policy.event.PolicyChanged;
 import com.offway.core.policy.repository.PolicyRepository;
 import com.offway.core.policy.service.dto.PolicyCommand;
-import java.util.function.Supplier;
-import org.springframework.dao.PessimisticLockingFailureException;
 import com.offway.core.policy.service.dto.PolicyScope;
 import com.offway.core.region.domain.Region;
 import com.offway.core.region.domain.RegionTagType;
 import com.offway.core.region.service.RegionQuery;
 import com.offway.core.user.service.AdminAccountService;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -49,9 +55,20 @@ public class PolicyAdminService {
      */
     private static final int NO_ROWS_DELETED = 0;
 
+    /** 정책 기간도, "오늘 보이는가" 의 오늘도 한국 기준이다. */
+    private static final ZoneId SERVICE_ZONE = ZoneId.of("Asia/Seoul");
+
     private final PolicyRepository policyRepository;
     private final AdminAccountService adminAccountService;
     private final RegionQuery regionQuery;
+
+    /**
+     * 변경 사실을 알리는 통로(#627) — <b>이 서비스가 알림을 직접 보내지 않는다.</b>
+     *
+     * <p>{@code Notifier} 를 들면 어드민 서비스가 통보 책임을 떠안고 알림이 트랜잭션 안에서 나간다. 이벤트로
+     * 던지면 리스너가 커밋 뒤에 받아, 409 로 롤백된 저장은 알리지 않는다 — 큐레이션(#613)과 같은 방식이다.
+     */
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * 분류마다 <b>어느 지역에 뜨는지</b>(#393).
@@ -89,6 +106,7 @@ public class PolicyAdminService {
             String label = labelOf(adminUserId);
             Policy saved = policyRepository.save(command.toPolicy(label));
             log.info("정책 생성 id={} 분류={} 검증={} by={}", saved.getId(), saved.getType(), saved.isVerified(), label);
+            eventPublisher.publishEvent(new PolicyChanged.Added(PolicySnapshot.of(saved), saved.visibilityOn(today())));
             return saved;
         });
     }
@@ -124,8 +142,16 @@ public class PolicyAdminService {
             Policy policy = policyRepository.findById(id).orElseThrow(PolicyException::notFound);
             requireNoOverlappingBadge(command, id);
             String label = labelOf(adminUserId);
+            // 엔티티는 제자리에서 바뀌므로 고치기 전 값을 따로 떠 둬야 견줄 수 있다.
+            PolicySnapshot before = PolicySnapshot.of(policy);
             command.applyTo(policy, label);
             log.info("정책 수정 id={} 분류={} 검증={} by={}", id, policy.getType(), policy.isVerified(), label);
+            List<String> changes = before.changesTo(PolicySnapshot.of(policy));
+            // 바뀐 것이 없으면 알리지 않는다 — 저장만 다시 누른 것으로 채널이 울리면 봐야 할 수정이 묻힌다.
+            if (!changes.isEmpty()) {
+                eventPublisher.publishEvent(
+                        new PolicyChanged.Updated(policy.getName(), changes, policy.visibilityOn(today())));
+            }
             return policy;
         });
     }
@@ -136,10 +162,18 @@ public class PolicyAdminService {
      */
     @Transactional
     public void delete(long id, UUID adminUserId) {
+        // 알림에 실을 값만 먼저 떠 둔다(#627) — 커밋 뒤에는 엔티티가 없다. 있는지의 판정은 여전히 아래의
+        // 삭제 행 수가 한다. 여기서 찾았어도 그 사이 다른 어드민이 지웠으면 404 이고, 그때는 알리지 않는다.
+        Optional<PolicySnapshot> before = policyRepository.findById(id).map(PolicySnapshot::of);
         if (policyRepository.deleteById(id) == NO_ROWS_DELETED) {
             throw PolicyException.notFound();
         }
         log.info("정책 삭제 id={} by={}", id, labelOf(adminUserId));
+        before.ifPresent(snapshot -> eventPublisher.publishEvent(new PolicyChanged.Deleted(snapshot)));
+    }
+
+    private static LocalDate today() {
+        return LocalDate.now(SERVICE_ZONE);
     }
 
     /**
