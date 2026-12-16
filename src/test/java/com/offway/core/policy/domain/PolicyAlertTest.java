@@ -32,7 +32,7 @@ class PolicyAlertTest {
     @Test
     void 보낼_것이_없으면_알림을_만들지_않는다() {
         // "오늘은 없음" 을 보내는 것도 알림 피로다. 조용한 날이 정상이라는 것을 채널이 스스로 말해야 한다.
-        assertEquals(Optional.empty(), PolicyAlert.of("정책 종료 예고", List.of(), 오늘));
+        assertEquals(Optional.empty(), PolicyAlert.of(PolicyAlertKind.EXPIRY, List.of(), 오늘));
     }
 
     @Test
@@ -42,7 +42,7 @@ class PolicyAlertTest {
                 new PolicyAlert.Entry(정책("숙박세일페스타", 오늘.plusDays(14), true, 오늘), PolicyStaleness.EXPIRING_SOON),
                 new PolicyAlert.Entry(정책("반값여행", 오늘.plusDays(7), true, 오늘), PolicyStaleness.EXPIRING_SOON));
 
-        PolicyAlert alert = PolicyAlert.of("정책 종료 예고", entries, 오늘).orElseThrow();
+        PolicyAlert alert = PolicyAlert.of(PolicyAlertKind.EXPIRY, entries, 오늘).orElseThrow();
 
         assertEquals(2, alert.lines().size());
         assertTrue(alert.message().contains("정책 종료 예고 2건"), alert.message());
@@ -81,15 +81,51 @@ class PolicyAlertTest {
                 정책("이미 끝남", 오늘.minusDays(3), true, 오늘),
                 정책("미검증", null, false, 오늘));
 
-        assertEquals(1, PolicyAlert.entriesOf(policies, 오늘, true).size(), "예고는 곧 끝나는 것만");
-        assertEquals(2, PolicyAlert.entriesOf(policies, 오늘, false).size(), "요약은 끝난 것과 미검증");
+        assertEquals(1, PolicyAlert.entriesOf(policies, 오늘, PolicyAlertKind.EXPIRY).size(), "예고는 곧 끝나는 것만");
+        assertEquals(2, PolicyAlert.entriesOf(policies, 오늘, PolicyAlertKind.NEGLECT).size(), "요약은 끝난 것과 미검증");
     }
 
     @Test
     void 걸리지_않는_정책은_어느_쪽에도_안_담긴다() {
         List<Policy> policies = List.of(정책("멀쩡함", 오늘.plusDays(30), true, 오늘));
 
-        assertTrue(PolicyAlert.entriesOf(policies, 오늘, true).isEmpty());
-        assertTrue(PolicyAlert.entriesOf(policies, 오늘, false).isEmpty());
+        assertTrue(PolicyAlert.entriesOf(policies, 오늘, PolicyAlertKind.EXPIRY).isEmpty());
+        assertTrue(PolicyAlert.entriesOf(policies, 오늘, PolicyAlertKind.NEGLECT).isEmpty());
+        assertTrue(PolicyAlert.entriesOf(policies, 오늘, PolicyAlertKind.START).isEmpty());
+    }
+
+    /**
+     * 종류마다 첫 줄의 아이콘이 다르다(#627).
+     *
+     * <p>예전에는 전부 ⚠️ 였다. "오늘부터 뜬다" 는 소식과 "끝났는데 그대로다" 가 채널에서 같은 모양으로
+     * 와서, 손을 써야 하는지 줄마다 읽어야 가렸다.
+     */
+    @Test
+    void 알림_종류마다_첫_줄의_아이콘이_다르다() {
+        Policy policy = 정책("숙박세일페스타", 오늘.plusDays(14), true, 오늘);
+        List<PolicyAlert.Entry> entries = List.of(new PolicyAlert.Entry(policy, PolicyStaleness.EXPIRING_SOON));
+
+        assertTrue(PolicyAlert.of(PolicyAlertKind.EXPIRY, entries, 오늘).orElseThrow().message().startsWith("⏰ "));
+        assertTrue(PolicyAlert.of(PolicyAlertKind.START, entries, 오늘).orElseThrow().message().startsWith("🟢 "));
+        assertTrue(PolicyAlert.of(PolicyAlertKind.NEGLECT, entries, 오늘).orElseThrow().message().startsWith("🧹 "));
+    }
+
+    @Test
+    void 오늘부터_노출되는_정책은_언제까지인지_함께_적는다() {
+        Policy starting = Policy.builder()
+                .type(PolicyType.STAY_FESTA)
+                .name("겨울 숙박세일페스타")
+                .periodStart(오늘)
+                .periodEnd(오늘.plusDays(30))
+                .verified(true)
+                .checkedOn(오늘)
+                .build();
+
+        List<PolicyAlert.Entry> entries = PolicyAlert.entriesOf(List.of(starting), 오늘, PolicyAlertKind.START);
+
+        assertEquals(1, entries.size());
+        String line = entries.get(0).describe(오늘);
+        assertTrue(line.contains("오늘부터 노출"), line);
+        assertTrue(line.contains("2026-10-01까지"), line);
     }
 }

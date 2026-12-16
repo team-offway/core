@@ -34,7 +34,7 @@ class PolicyMatchIntegrationTest {
 
     /** 반값여행 대상이자 비수도권 — 두 정책이 다 붙어야 한다. */
     private static final String VOUCHER_SIDO = "전남광주통합특별시";
-    private static final String VOUCHER_SIGUNGU = "완도군";
+    private static final String VOUCHER_SIGUNGU = "강진군";
 
     /**
      * 인구감소지역이고 비수도권이지만 반값여행 25곳에는 없다 — 숙박세일페스타만 붙어야 한다.
@@ -173,7 +173,7 @@ class PolicyMatchIntegrationTest {
     @Test
     void 프로그램별_대상_지역_수가_시드와_맞는다() {
         // 숫자가 틀어지면 시드 SQL 의 조인이나 지역 시드가 바뀐 것이다.
-        assertEquals(25, regionTagRepository.countByTag(RegionTagType.REGIONAL_VOUCHER), "반값여행 참여 25곳");
+        assertEquals(3, regionTagRepository.countByTag(RegionTagType.REGIONAL_VOUCHER), "반값여행 지금 신청 가능 3곳");
         assertEquals(85, regionTagRepository.countByTag(RegionTagType.STAY_FESTA), "비수도권 인구감소지역 85곳");
         assertEquals(89, regionTagRepository.countByTag(RegionTagType.POPULATION_DECLINE), "행안부 고시 89곳");
     }

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.offway.core.common.notification.Notifier;
 import com.offway.core.policy.domain.Policy;
+import com.offway.core.policy.domain.PolicyAlertKind;
 import com.offway.core.policy.domain.PolicyType;
 import com.offway.core.policy.repository.PolicyJpaRepository;
 import java.util.ArrayList;
@@ -56,21 +57,21 @@ class PolicyAlertIntegrationTest {
     void 종료_예고는_한_통으로_나가거나_아예_안_나간다() {
         notifier.clear();
 
-        policyAlertService.send(PolicyAlertService.AlertKind.EXPIRY);
+        policyAlertService.send(PolicyAlertKind.EXPIRY);
 
         assertTrue(notifier.sent().size() <= 1, "여러 통으로 쪼개 보내면 그 자체가 소음이다");
-        notifier.sent().forEach(message -> assertTrue(message.startsWith("⚠️ 정책 종료 예고"), message));
+        notifier.sent().forEach(message -> assertTrue(message.startsWith("⏰ 정책 종료 예고"), message));
     }
 
     @Test
     void 방치_요약도_한_통으로_묶인다() {
         notifier.clear();
 
-        policyAlertService.send(PolicyAlertService.AlertKind.NEGLECT);
+        policyAlertService.send(PolicyAlertKind.NEGLECT);
 
         assertTrue(notifier.sent().size() <= 1);
         notifier.sent().forEach(message -> {
-            assertTrue(message.startsWith("⚠️ 손봐야 할 정책"), message);
+            assertTrue(message.startsWith("🧹 손봐야 할 정책"), message);
             // 받는 사람이 무엇을 해야 하는지 알아야 한다 — 정책명만 오면 출처를 다시 찾아야 한다.
             assertTrue(message.contains("확인 "), message);
         });
@@ -99,7 +100,7 @@ class PolicyAlertIntegrationTest {
         try {
             notifier.clear();
 
-            policyAlertService.send(PolicyAlertService.AlertKind.NEGLECT);
+            policyAlertService.send(PolicyAlertKind.NEGLECT);
 
             assertEquals(1, notifier.sent().size(), "손봐야 할 정책이 있으면 한 통은 나가야 한다");
             assertTrue(notifier.sent().get(0).contains("손봐야 할 정책"), notifier.sent().get(0));

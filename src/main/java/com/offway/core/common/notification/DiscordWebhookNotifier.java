@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Flux;
 
 /**
  * 디스코드 웹훅으로 보낸다.
@@ -44,11 +45,10 @@ public class DiscordWebhookNotifier implements Notifier {
     /**
      * 한 메시지 길이 상한. 디스코드가 2,000자를 넘기면 통째로 거절한다.
      *
-     * <p>잘라서라도 보낸다 — 길다는 이유로 아무것도 못 받는 것보다 앞부분이라도 보는 편이 낫다.
+     * <p>넘으면 줄 단위로 나눠 여러 통으로 보낸다({@link MessageChunks}). 예전에는 앞부분만 남기고 잘랐는데,
+     * 점검 알림처럼 항목을 줄줄이 묶는 메시지는 그러면 뒤쪽 항목이 조용히 사라진다(#627).
      */
     private static final int MAX_CONTENT_LENGTH = 2_000;
-
-    private static final String TRUNCATED = "…";
 
     private final WebClient webClient;
     private final DiscordWebhookProperties properties;
@@ -66,20 +66,16 @@ public class DiscordWebhookNotifier implements Notifier {
         if (!properties.configured() || message == null || message.isBlank()) {
             return;
         }
-        webClient.post()
-                .uri(properties.webhookUrl())
-                .bodyValue(Map.of(CONTENT_FIELD, trimToLimit(message)))
-                .retrieve()
-                .toBodilessEntity()
-                .timeout(SEND_TIMEOUT)
+        // 나뉜 통은 순서대로 하나씩 보낸다 — 한꺼번에 던지면 도착 순서가 섞여 제목 없는 조각이 먼저 뜬다.
+        Flux.fromIterable(MessageChunks.split(message, MAX_CONTENT_LENGTH))
+                .concatMap(chunk -> webClient.post()
+                        .uri(properties.webhookUrl())
+                        .bodyValue(Map.of(CONTENT_FIELD, chunk))
+                        .retrieve()
+                        .toBodilessEntity()
+                        .timeout(SEND_TIMEOUT))
                 .subscribe(
                         sent -> log.debug("디스코드 알림 전송"),
                         error -> log.warn("디스코드 알림 실패 cause={}", RootCause.of(error)));
-    }
-
-    private static String trimToLimit(String message) {
-        return message.length() <= MAX_CONTENT_LENGTH
-                ? message
-                : message.substring(0, MAX_CONTENT_LENGTH - TRUNCATED.length()) + TRUNCATED;
     }
 }
