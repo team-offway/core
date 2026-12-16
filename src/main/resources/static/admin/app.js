@@ -33,6 +33,7 @@ const POLICY_TYPES = [
     {value: 'RAIL_DISCOUNT', name: '지역사랑 철도여행', badge: '열차 운임 50%', scope: '코레일 협약 지자체만'},
     {value: 'LOCAL_TOURISM', name: '로컬100·관광두레', badge: '로컬100·관광두레', scope: '인구감소지역 89곳'},
     {value: 'RURAL', name: '농촌체험·치유관광', badge: '농촌체험·치유관광', scope: '인구감소지역 89곳'},
+    {value: 'LOCAL_EVENT', name: '지자체 혜택·행사', badge: '지자체 혜택', scope: '고른 지역만', picksRegions: true},
 ];
 
 /** ThumbnailUpload.MAX_BYTES. 서버가 거절하기 전에 화면이 먼저 알려준다. */
@@ -83,6 +84,17 @@ let editing = null;
 /** 정책 목록·편집 대상. 링크와 같은 구조를 따로 든다 — 두 탭이 서로의 상태를 밟지 않게. */
 let policies = [];
 let editingPolicy = null;
+
+/**
+ * 편집 중인 정책이 고른 대상 지역 id(#631). 지역을 정책마다 고르는 분류에서만 쓴다.
+ *
+ * 체크박스가 아니라 여기가 원본이다 — 검색으로 목록을 좁히면 안 보이는 체크박스가 생기는데, 그 지역의
+ * 선택이 사라지면 안 된다.
+ */
+let pickedRegions = new Set();
+
+/** 지역 고르기 목록을 마지막으로 그린 분류. 입력마다 다시 그리면 검색창 포커스와 스크롤이 날아간다. */
+let renderedPickType = null;
 
 /**
  * 분류별 대상 지역(#393) — 서버가 소유한다.
@@ -766,7 +778,7 @@ function renderPolicies() {
         const type = typeOf(policy.type);
         tr.appendChild(cell(type ? type.name : policy.type, 'type'));
         tr.appendChild(policyTitleCell(policy));
-        tr.appendChild(scopeCell(policy.type));
+        tr.appendChild(scopeCell(policy));
         tr.appendChild(cell(policyPeriodText(policy), 'period'));
         tr.appendChild(cell(policy.checkedOn || '-', 'checked'));
         tr.appendChild(verifiedCell(policy.verified));
@@ -782,16 +794,22 @@ function renderPolicies() {
  *
  * 예전 목록은 이걸 아예 말하지 않아, 85곳짜리와 25곳짜리가 화면에서 똑같아 보였다.
  */
-function scopeCell(typeValue) {
+function scopeCell(policy) {
     const td = document.createElement('td');
     td.className = 'scope';
-    const scope = scopeOf(typeValue);
+    const type = typeOf(policy.type);
+    // 지역을 고르는 분류는 분류의 후보 수(89)가 아니라 이 정책이 고른 수가 대상이다(#631).
+    if (type && type.picksRegions) {
+        td.appendChild(el('b', null, `${(policy.regionIds || []).length}곳`));
+        td.appendChild(el('small', 'by', type.scope));
+        return td;
+    }
+    const scope = scopeOf(policy.type);
     if (!scope) {
         td.textContent = '-';
         return td;
     }
     td.appendChild(el('b', null, `${scope.regionCount}곳`));
-    const type = typeOf(typeValue);
     if (type) {
         td.appendChild(el('small', 'by', type.scope));
     }
@@ -884,6 +902,8 @@ function openPolicyEditor(policy) {
     form.periodNote.value = (policy && policy.periodNote) || '';
     form.checkedOn.value = (policy && policy.checkedOn) || '';
     form.verified.checked = Boolean(policy && policy.verified);
+    pickedRegions = new Set((policy && policy.regionIds) || []);
+    renderedPickType = null;
 
     refreshPolicyPreview();
     $('policy-editor').showModal();
@@ -902,6 +922,7 @@ function readPolicyForm() {
         periodNote: form.periodNote.value.trim(),
         checkedOn: form.checkedOn.value,
         verified: form.verified.checked,
+        regionIds: [...pickedRegions],
     };
 }
 
@@ -918,7 +939,14 @@ function toPolicyRequest(draft) {
         applyUrl: emptyToNull(draft.applyUrl),
         verified: Boolean(draft.verified),
         checkedOn: emptyToNull(draft.checkedOn),
+        // 지역을 분류가 정하는 분류면 보내지 않는다 — 서버가 어차피 버리지만, 보내면 출처가 둘인 것처럼 읽힌다.
+        regionIds: picksRegions(draft.type) ? draft.regionIds : null,
     };
+}
+
+function picksRegions(typeValue) {
+    const type = typeOf(typeValue);
+    return Boolean(type && type.picksRegions);
 }
 
 /**
@@ -950,6 +978,10 @@ async function savePolicy() {
     }
     if (draft.applyUrl && !isHttpsUrl(draft.applyUrl)) {
         setPolicyError('신청 주소는 https 로 시작하는 올바른 주소여야 합니다.');
+        return;
+    }
+    if (picksRegions(draft.type) && !draft.regionIds.length) {
+        setPolicyError('대상 지역을 하나 이상 골라 주세요. 안 고르면 어디에도 뜨지 않습니다.');
         return;
     }
 
@@ -1001,7 +1033,8 @@ function refreshPolicyPreview() {
     $('policy-preview-detail').textContent = draft.benefitDetail;
     $('policy-preview-detail').hidden = !draft.benefitDetail;
 
-    const scope = type ? `대상 지역: ${scopeText(type)}` : '';
+    const scope = !type ? ''
+        : type.picksRegions ? `대상 지역: 고른 ${pickedRegions.size}곳` : `대상 지역: ${scopeText(type)}`;
     $('policy-type-note').textContent = scope;
     $('policy-preview-note').textContent = draft.verified
         ? scope
@@ -1023,6 +1056,15 @@ function renderPolicyScope(typeValue) {
         return;
     }
     box.hidden = false;
+    if (picksRegions(typeValue)) {
+        renderRegionPicker(scope, typeValue);
+        return;
+    }
+    // 고르기 목록에서 넘어올 때만 접는다 — 매 입력마다 접으면 펼쳐 보던 목록이 타이핑 중에 닫힌다.
+    if (renderedPickType !== null) {
+        box.open = false;
+        renderedPickType = null;
+    }
     $('policy-scope-summary').textContent = `대상 지역 ${scope.regionCount}곳 — 펼쳐 보기`;
 
     const list = $('policy-scope-regions');
@@ -1031,6 +1073,68 @@ function renderPolicyScope(typeValue) {
     if (!scope.regions.length) {
         list.appendChild(el('span', 'note', '이 분류에 묶인 지역이 아직 없습니다.'));
     }
+}
+
+
+/**
+ * 대상 지역을 고르는 목록(#631) — 지역을 정책마다 고르는 분류에서만 뜬다.
+ *
+ * 후보는 그 분류의 태그가 닿는 지역(인구감소지역 89곳)이다. 89개를 한눈에 훑기 어려워 이름 검색을 붙였다 —
+ * "화천" 을 치면 그 지역만 남는다. 검색으로 숨겨도 고른 것은 그대로다({@link pickedRegions}).
+ */
+function renderRegionPicker(scope, typeValue) {
+    const box = $('policy-scope');
+    box.open = true;
+    updatePickSummary();
+    if (renderedPickType === typeValue) {
+        return;
+    }
+    renderedPickType = typeValue;
+
+    const list = $('policy-scope-regions');
+    list.innerHTML = '';
+
+    const search = document.createElement('input');
+    search.type = 'search';
+    search.className = 'scope-search';
+    search.placeholder = '지역 이름으로 찾기 (예: 화천)';
+    search.setAttribute('aria-label', '지역 이름으로 찾기');
+    list.appendChild(search);
+
+    const options = scope.regions.map((region) => {
+        const label = el('label', 'scope-pick', null);
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.checked = pickedRegions.has(region.id);
+        box.addEventListener('change', () => {
+            if (box.checked) {
+                pickedRegions.add(region.id);
+            } else {
+                pickedRegions.delete(region.id);
+            }
+            updatePickSummary();
+            refreshPolicyPreview();
+        });
+        label.appendChild(box);
+        label.appendChild(document.createTextNode(region.name));
+        list.appendChild(label);
+        return {label, name: region.name};
+    });
+
+    // 검색 입력이 폼 전체의 input 이벤트로 번지면 미리보기가 다시 그려진다 — 여기서 멈춘다.
+    search.addEventListener('input', (event) => {
+        event.stopPropagation();
+        const query = search.value.trim();
+        options.forEach(({label, name}) => {
+            label.hidden = Boolean(query) && !name.includes(query);
+        });
+    });
+}
+
+function updatePickSummary() {
+    $('policy-scope-summary').textContent = pickedRegions.size
+        ? `대상 지역 ${pickedRegions.size}곳 골랐습니다`
+        : '대상 지역을 골라 주세요';
 }
 
 

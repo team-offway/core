@@ -528,6 +528,36 @@ nav.tabs .tab.is-active .tab-hint {
     white-space: nowrap;
 }
 
+/* 지역 고르기(#631) — 지자체 혜택·행사 분류에서만 뜬다. */
+.scope-search {
+    flex-basis: 100%;
+    margin-bottom: var(--s1);
+}
+
+.scope-pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px var(--s2);
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    color: var(--ink-2);
+    font-size: 11px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.scope-pick:has(input:checked) {
+    border-color: var(--brand-ink);
+    color: var(--brand-ink);
+    font-weight: 600;
+}
+
+.scope-pick[hidden] {
+    display: none;
+}
+
 /* ---------------------------------------------------------------- 버튼 */
 
 button,
