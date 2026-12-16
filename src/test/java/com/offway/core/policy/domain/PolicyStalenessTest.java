@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -129,28 +130,52 @@ class PolicyStalenessTest {
         assertEquals(PolicyAlertKind.NEGLECT, PolicyStaleness.STALE_CHECK.kind());
     }
 
-    private static Policy 시작하는_정책(LocalDate periodStart, boolean verified) {
+    private static Policy 시작하는_정책(LocalDate periodStart, LocalDate periodEnd, boolean verified) {
         return Policy.builder()
                 .type(PolicyType.STAY_FESTA)
                 .name("겨울 숙박세일페스타")
                 .periodStart(periodStart)
-                .periodEnd(periodStart.plusDays(30))
+                .periodEnd(periodEnd)
                 .verified(verified)
                 .checkedOn(오늘)
                 .build();
     }
 
+    private static Policy 시작하는_정책(LocalDate periodStart, boolean verified) {
+        return 시작하는_정책(periodStart, periodStart.plusDays(30), verified);
+    }
+
     /** 미리 만들어 둔 다음 시즌이 오늘 켜진다 — 그날 하루만 알린다(#627). */
     @Test
     void 시작일_당일에만_오늘부터_노출을_알린다() {
-        assertEquals(Optional.of(PolicyStaleness.STARTS_TODAY), PolicyStaleness.of(시작하는_정책(오늘, true), 오늘));
-        assertEquals(Optional.empty(), PolicyStaleness.of(시작하는_정책(오늘.minusDays(1), true), 오늘), "어제 시작");
-        assertEquals(Optional.empty(), PolicyStaleness.of(시작하는_정책(오늘.plusDays(1), true), 오늘), "내일 시작");
+        assertEquals(Optional.of(PolicyStaleness.STARTS_TODAY), PolicyStaleness.startOf(시작하는_정책(오늘, true), 오늘));
+        assertEquals(Optional.empty(), PolicyStaleness.startOf(시작하는_정책(오늘.minusDays(1), true), 오늘), "어제 시작");
+        assertEquals(Optional.empty(), PolicyStaleness.startOf(시작하는_정책(오늘.plusDays(1), true), 오늘), "내일 시작");
     }
 
     /** 미검증이면 시작일이 와도 안 뜨므로 "오늘부터" 라고 하면 거짓말이다 — 그쪽은 미검증으로 걸린다. */
     @Test
     void 미검증이면_시작일이어도_오늘부터라고_하지_않는다() {
-        assertEquals(Optional.of(PolicyStaleness.UNVERIFIED), PolicyStaleness.of(시작하는_정책(오늘, false), 오늘));
+        assertEquals(List.of(PolicyStaleness.UNVERIFIED), PolicyStaleness.reasonsOn(시작하는_정책(오늘, false), 오늘));
+    }
+
+    /**
+     * 시작일이 종료 예고일과 겹쳐도 <b>둘 다</b> 알린다. 한 줄로 우선순위를 매기면 시작 알림이 빠지고, 다음
+     * 날에는 시작일이 지나 영영 안 온다.
+     */
+    @ParameterizedTest
+    @ValueSource(ints = {14, 7})
+    void 시작일이_종료_예고일과_겹쳐도_둘_다_알린다(int length) {
+        Policy policy = 시작하는_정책(오늘, 오늘.plusDays(length), true);
+
+        assertEquals(List.of(PolicyStaleness.EXPIRING_SOON, PolicyStaleness.STARTS_TODAY),
+                PolicyStaleness.reasonsOn(policy, 오늘));
+    }
+
+    /** 오늘 시작해 오늘 끝나는 하루짜리는 "오늘 종료" 가 더 급하다 — 같은 날 상반된 두 통을 보내지 않는다. */
+    @Test
+    void 하루짜리_정책은_종료만_알린다() {
+        assertEquals(List.of(PolicyStaleness.EXPIRES_TODAY),
+                PolicyStaleness.reasonsOn(시작하는_정책(오늘, 오늘, true), 오늘));
     }
 }

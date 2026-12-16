@@ -61,7 +61,23 @@ class CuratedLinkNoticeTest {
     void 시작일_당일에_오늘부터_보인다고_알린다() {
         CuratedLink starting = 고향사랑기부제().startsOn(오늘).endsOn(오늘.plusDays(30)).build();
 
-        assertEquals(Optional.of(CuratedLinkNotice.STARTS_TODAY), CuratedLinkNotice.of(starting, 오늘));
+        assertEquals(Optional.of(CuratedLinkNotice.STARTS_TODAY), CuratedLinkNotice.startOf(starting, 오늘));
+    }
+
+    /** 오늘 시작해 일주일 뒤 끝나는 배너 — 시작 알림이 종료 예고에 가려지면 다음 날엔 영영 안 온다. */
+    @Test
+    void 시작일이_종료_예고일과_겹쳐도_둘_다_알린다() {
+        CuratedLink week = 고향사랑기부제().startsOn(오늘).endsOn(오늘.plusDays(CuratedLinkNotice.NOTICE_DAYS_BEFORE)).build();
+
+        assertEquals(List.of(CuratedLinkNotice.ENDING_SOON, CuratedLinkNotice.STARTS_TODAY),
+                CuratedLinkNotice.noticesOn(week, 오늘));
+    }
+
+    @Test
+    void 하루짜리_배너는_종료만_알린다() {
+        CuratedLink oneDay = 고향사랑기부제().startsOn(오늘).endsOn(오늘).build();
+
+        assertEquals(List.of(CuratedLinkNotice.ENDS_TODAY), CuratedLinkNotice.noticesOn(oneDay, 오늘));
     }
 
     /** 사용자에게 안 나가는 배너는 끝나든 말든 알릴 이유가 없다. */
@@ -69,7 +85,7 @@ class CuratedLinkNoticeTest {
     void 게시가_꺼진_배너는_보지_않는다() {
         CuratedLink draft = 고향사랑기부제().published(false).endsOn(오늘).build();
 
-        assertEquals(Optional.empty(), CuratedLinkNotice.of(draft, 오늘));
+        assertEquals(List.of(), CuratedLinkNotice.noticesOn(draft, 오늘));
     }
 
     /** 날짜를 보지 않는 것이 상시 배너의 뜻이다. */
@@ -77,7 +93,7 @@ class CuratedLinkNoticeTest {
     void 상시_배너는_보지_않는다() {
         CuratedLink always = 고향사랑기부제().alwaysOn(true).build();
 
-        assertEquals(Optional.empty(), CuratedLinkNotice.of(always, 오늘));
+        assertEquals(List.of(), CuratedLinkNotice.noticesOn(always, 오늘));
     }
 
     @Test

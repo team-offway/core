@@ -26,7 +26,7 @@ public record CuratedLinkAlert(CuratedLinkAlertKind kind, List<String> lines) {
     /** 그 종류에 걸리는 배너로 한 통을 만든다 — 없으면 빈 값. */
     public static Optional<CuratedLinkAlert> of(CuratedLinkAlertKind kind, List<CuratedLink> links, LocalDate today) {
         List<String> lines = links.stream()
-                .flatMap(link -> CuratedLinkNotice.of(link, today).stream()
+                .flatMap(link -> CuratedLinkNotice.noticesOn(link, today).stream()
                         .filter(notice -> notice.kind() == kind)
                         .map(notice -> describe(link, notice, today)))
                 .toList();

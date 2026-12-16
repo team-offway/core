@@ -97,7 +97,7 @@ public record PolicyAlert(PolicyAlertKind kind, List<String> lines) {
     /** 그 종류의 알림에 담길 정책을 모은다 — 스케줄러가 예고·노출 소식·요약을 나눠 담을 때 쓴다. */
     public static List<Entry> entriesOf(List<Policy> policies, LocalDate today, PolicyAlertKind kind) {
         return policies.stream()
-                .flatMap(policy -> PolicyStaleness.of(policy, today).stream()
+                .flatMap(policy -> PolicyStaleness.reasonsOn(policy, today).stream()
                         .filter(reason -> reason.kind() == kind)
                         .map(reason -> new Entry(policy, reason)))
                 .collect(Collectors.toList());

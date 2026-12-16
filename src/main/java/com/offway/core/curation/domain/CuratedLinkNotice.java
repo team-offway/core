@@ -2,7 +2,9 @@ package com.offway.core.curation.domain;
 
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
  * 게시 중인 배너 하나가 <b>오늘 알릴 상태인가</b>(#627).
@@ -51,12 +53,31 @@ public enum CuratedLinkNotice {
     }
 
     /**
-     * 오늘 알릴 상태면 그 사유, 아니면 빈 값.
+     * 오늘 알릴 사유 전부 — 알림 종류마다 많아야 하나다.
      *
-     * <p>끝나는 쪽을 먼저 본다 — 시작과 끝이 같은 날인 하루짜리 배너는 "오늘 종료" 가 더 급하다.
+     * <p>끝나는 쪽({@link #of})과 시작하는 쪽({@link #startOf})을 <b>따로 판정한다.</b> 한 줄로 우선순위를
+     * 매기면 12/16 시작·12/23 종료 배너처럼 시작일이 종료 예고일과 겹칠 때 시작 알림이 빠지고, 다음 날에는
+     * 시작일이 지나 영영 안 온다.
      */
+    public static List<CuratedLinkNotice> noticesOn(CuratedLink link, LocalDate today) {
+        return Stream.concat(of(link, today).stream(), startOf(link, today).stream()).toList();
+    }
+
+    /**
+     * 오늘부터 보이는가.
+     *
+     * <p>시작과 끝이 같은 날인 하루짜리 배너는 "오늘 종료" 가 더 급해 그쪽만 알린다.
+     */
+    public static Optional<CuratedLinkNotice> startOf(CuratedLink link, LocalDate today) {
+        if (!isWatched(link) || !today.equals(link.getStartsOn()) || today.equals(link.getEndsOn())) {
+            return Optional.empty();
+        }
+        return Optional.of(STARTS_TODAY);
+    }
+
+    /** 끝나는 쪽으로 오늘 알릴 상태면 그 사유, 아니면 빈 값. 시작은 {@link #startOf} 가 따로 본다. */
     public static Optional<CuratedLinkNotice> of(CuratedLink link, LocalDate today) {
-        if (!link.isPublished() || link.isAlwaysOn()) {
+        if (!isWatched(link)) {
             return Optional.empty();
         }
         LocalDate end = link.getEndsOn();
@@ -71,9 +92,11 @@ public enum CuratedLinkNotice {
                 return Optional.of(ENDING_SOON);
             }
         }
-        if (today.equals(link.getStartsOn())) {
-            return Optional.of(STARTS_TODAY);
-        }
         return Optional.empty();
+    }
+
+    /** 게시 중이고 날짜를 보는 배너만 — 꺼졌거나 상시면 알릴 이유가 없다. */
+    private static boolean isWatched(CuratedLink link) {
+        return link.isPublished() && !link.isAlwaysOn();
     }
 }
