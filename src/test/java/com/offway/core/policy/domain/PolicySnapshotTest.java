@@ -71,6 +71,18 @@ class PolicySnapshotTest {
         assertEquals(List.of("신청 주소 수정"), before.changesTo(after));
     }
 
+    /** 지역 이름까지 실으면 수십 곳이라 알림이 길어진다 — 몇 곳인지만 싣는다(#631). */
+    @Test
+    void 대상_지역은_곳_수만_싣는다() {
+        Policy.PolicyBuilder 화천행사 = Policy.builder().type(PolicyType.LOCAL_EVENT).name("화천 행사");
+        PolicySnapshot before = PolicySnapshot.of(화천행사.regionIds(List.of(7L)).build());
+
+        assertEquals(List.of("대상 지역 1곳 → 2곳"),
+                before.changesTo(PolicySnapshot.of(화천행사.regionIds(List.of(7L, 8L)).build())));
+        assertEquals(List.of("대상 지역 수정(1곳)"),
+                before.changesTo(PolicySnapshot.of(화천행사.regionIds(List.of(9L)).build())));
+    }
+
     @Test
     void 기간이_비면_상시로_읽는다() {
         PolicySnapshot open = PolicySnapshot.of(반값여행().periodStart(null).periodEnd(null).build());
