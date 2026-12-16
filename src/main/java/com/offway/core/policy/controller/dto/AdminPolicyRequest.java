@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * 정책 생성·수정 요청(#344) — 생성과 수정이 <b>같은 모양</b>이다.
@@ -35,6 +36,9 @@ import java.time.LocalDate;
  * @param applyUrl 신청 페이지. {@code https} 만 받는다(도메인 검증 → 400 {@code POLICY-002})
  * @param verified 사실 확인이 끝났는가. 안 보내면 <b>거짓</b> — 확인 전 정책이 앱에 나가면 안 된다
  * @param checkedOn 출처를 마지막으로 확인한 날. 낡음 알림이 읽는 값이라 고칠 때 함께 갱신한다
+ * @param regionIds 대상 지역 id. <b>지역을 정책마다 고르는 분류({@code LOCAL_EVENT})만</b> 쓴다(#631). 그
+ *     분류면 하나 이상이어야 하고(400 {@code POLICY-006}), 인구감소지역 밖이면 400 {@code POLICY-007} 이다.
+ *     다른 분류에 보내면 버린다 — 대상 지역을 분류가 정한다
  */
 public record AdminPolicyRequest(
         @Schema(example = "STAY_FESTA", requiredMode = Schema.RequiredMode.REQUIRED) @NotNull PolicyType type,
@@ -47,7 +51,8 @@ public record AdminPolicyRequest(
         @Schema(example = "매일 오전 10시 선착순 발급", nullable = true) @Size(max = 200) String periodNote,
         @Schema(example = "https://ktostay.visitkorea.or.kr", nullable = true) @Size(max = 500) String applyUrl,
         @Schema(example = "true", nullable = true) Boolean verified,
-        @Schema(example = "2026-08-28", nullable = true) LocalDate checkedOn) {
+        @Schema(example = "2026-08-28", nullable = true) LocalDate checkedOn,
+        @Schema(example = "[12, 45]", nullable = true) List<Long> regionIds) {
 
     /** <b>안 보내면 안 내린다.</b> 확인이 안 끝난 정책이 곧바로 사용자에게 보이면 안 된다. */
     private static final boolean DEFAULT_VERIFIED = false;
@@ -64,6 +69,7 @@ public record AdminPolicyRequest(
                 .applyUrl(applyUrl)
                 .verified(verified != null ? verified : DEFAULT_VERIFIED)
                 .checkedOn(checkedOn)
+                .regionIds(regionIds)
                 .build();
     }
 }

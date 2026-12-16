@@ -18,6 +18,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -102,6 +103,7 @@ public class PolicyAdminService {
     @Transactional
     public Policy create(PolicyCommand command, UUID adminUserId) {
         return withoutLockNoise(command, () -> {
+            requirePickableRegions(command);
             requireNoOverlappingBadge(command, null);
             String label = labelOf(adminUserId);
             Policy saved = policyRepository.save(command.toPolicy(label));
@@ -140,6 +142,7 @@ public class PolicyAdminService {
     public Policy update(long id, PolicyCommand command, UUID adminUserId) {
         return withoutLockNoise(command, () -> {
             Policy policy = policyRepository.findById(id).orElseThrow(PolicyException::notFound);
+            requirePickableRegions(command);
             requireNoOverlappingBadge(command, id);
             String label = labelOf(adminUserId);
             // 엔티티는 제자리에서 바뀌므로 고치기 전 값을 따로 떠 둬야 견줄 수 있다.
@@ -177,6 +180,23 @@ public class PolicyAdminService {
     }
 
     /**
+     * 고른 지역이 <b>그 분류의 후보 안</b>에 있는가(#631) — 인구감소지역 89곳 밖이나 없는 id 면 400 이다.
+     *
+     * <p>도메인은 "하나 이상" 만 본다. 후보가 어디까지인지는 지역 태그를 읽어야 알 수 있어 서비스가 본다.
+     * 지역을 분류가 정하는 분류는 받은 값을 도메인이 버리므로 여기서 보지 않는다.
+     */
+    private void requirePickableRegions(PolicyCommand command) {
+        if (command.type() == null || !command.type().picksRegions() || command.regionIds() == null) {
+            return;
+        }
+        Set<Long> pickable = Set.copyOf(regionQuery.idsWithTag(command.type().targetTag()));
+        if (!pickable.containsAll(command.regionIds())) {
+            log.info("고를 수 없는 지역이 섞였다 분류={} 고른 수={}", command.type(), command.regionIds().size());
+            throw PolicyException.regionNotPickable();
+        }
+    }
+
+    /**
      * 같은 분류의 뱃지가 같은 기간에 둘 뜨는 것을 막는다(#344).
      *
      * <h2>왜 서버가 막나</h2>
@@ -202,6 +222,7 @@ public class PolicyAdminService {
         // 동시에 저장할 때 둘 다 "중복 없음" 을 읽고 둘 다 저장한다.
         boolean overlaps = policyRepository.findVerifiedByTypeForUpdate(command.type()).stream()
                 .filter(other -> !other.getId().equals(excludedId))
+                .filter(other -> other.sharesRegionWith(command.regionIds()))
                 .anyMatch(other -> other.periodOverlaps(command.periodStart(), command.periodEnd()));
         if (overlaps) {
             log.info("같은 분류가 같은 기간에 이미 노출된다 분류={}", command.type());

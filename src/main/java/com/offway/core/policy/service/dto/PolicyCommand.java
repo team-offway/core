@@ -3,6 +3,7 @@ package com.offway.core.policy.service.dto;
 import com.offway.core.policy.domain.Policy;
 import com.offway.core.policy.domain.PolicyType;
 import java.time.LocalDate;
+import java.util.List;
 import lombok.Builder;
 
 /**
@@ -24,6 +25,7 @@ import lombok.Builder;
  * @param applyUrl 신청 페이지. {@code https} 만 받는다
  * @param verified 사실 확인이 끝났는가. <b>거짓이면 앱에 안 나간다</b>
  * @param checkedOn 사람이 마지막으로 출처를 확인한 날. 낡음 알림이 읽는 값이다
+ * @param regionIds 대상 지역. 지역을 정책마다 고르는 분류만 쓴다(#631) — 다른 분류는 도메인이 버린다
  */
 @Builder
 public record PolicyCommand(
@@ -36,7 +38,8 @@ public record PolicyCommand(
         String periodNote,
         String applyUrl,
         boolean verified,
-        LocalDate checkedOn) {
+        LocalDate checkedOn,
+        List<Long> regionIds) {
 
     /** 새 정책. 검증은 도메인이 한다 — 여기서 미리 걸러 두면 규칙이 두 곳이 된다. */
     public Policy toPolicy(String updatedBy) {
@@ -51,6 +54,7 @@ public record PolicyCommand(
                 .applyUrl(applyUrl)
                 .verified(verified)
                 .checkedOn(checkedOn)
+                .regionIds(regionIds)
                 .updatedBy(updatedBy)
                 .build();
     }
@@ -58,6 +62,6 @@ public record PolicyCommand(
     /** 기존 정책을 이 값으로 갈아 끼운다. */
     public void applyTo(Policy policy, String updatedBy) {
         policy.update(type, name, benefitDetail, targetAudience, periodStart, periodEnd,
-                periodNote, applyUrl, verified, checkedOn, updatedBy);
+                periodNote, applyUrl, verified, checkedOn, regionIds, updatedBy);
     }
 }

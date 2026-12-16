@@ -1,6 +1,8 @@
 package com.offway.core.policy.domain;
 
+import com.offway.core.region.domain.RegionTagType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -10,14 +12,19 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.net.URI;
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * 혜택의 구체 인스턴스. 뱃지 문구·매칭 대상 지역은 {@link PolicyType} 이 소유하고, 여기서는 정책명·상세·기간·대상 등 인스턴스 데이터를
+ * 혜택의 구체 인스턴스. 뱃지 문구·매칭 대상 지역은 {@link PolicyType} 이 소유하고(지역을 정책마다 고르는 분류는
+ * {@link #regionIds} 가 소유한다), 여기서는 정책명·상세·기간·대상 등 인스턴스 데이터를
  * 갖는다.
  *
  * <p>{@code verified=false} 는 존재는 확인됐으나 상세·기간이 미확정인 정책 — 노출 여부는 서비스가 판단한다.
@@ -96,6 +103,16 @@ public class Policy {
     private String updatedBy;
 
     /**
+     * 정책마다 고른 대상 지역(#631) — {@link PolicyType#picksRegions()} 인 분류만 갖는다.
+     *
+     * <p>다른 분류는 늘 비어 있다. 대상 지역을 분류가 정하므로 여기 값이 있으면 두 출처가 어긋난다 — 분류를
+     * 바꿔 저장하면 함께 비운다.
+     */
+    @Convert(converter = RegionIdsConverter.class)
+    @Column(name = "region_ids", length = 1000)
+    private Set<Long> regionIds = Set.of();
+
+    /**
      * 정책 하나를 조립한다 — <b>이름으로만</b>.
      *
      * <p>지금까지 생성 수단이 없었다. seed SQL 이 넣고 JPA 가 읽는 것이 전부라 코드에서 만들 일이 없었고,
@@ -114,9 +131,10 @@ public class Policy {
             String applyUrl,
             boolean verified,
             LocalDate checkedOn,
+            Collection<Long> regionIds,
             String updatedBy) {
         apply(type, name, benefitDetail, targetAudience, periodStart, periodEnd,
-                periodNote, applyUrl, verified, checkedOn, updatedBy);
+                periodNote, applyUrl, verified, checkedOn, regionIds, updatedBy);
     }
 
     /**
@@ -140,9 +158,10 @@ public class Policy {
             String applyUrl,
             boolean verified,
             LocalDate checkedOn,
+            Collection<Long> regionIds,
             String updatedBy) {
         apply(type, name, benefitDetail, targetAudience, periodStart, periodEnd,
-                periodNote, applyUrl, verified, checkedOn, updatedBy);
+                periodNote, applyUrl, verified, checkedOn, regionIds, updatedBy);
     }
 
     /**
@@ -160,8 +179,10 @@ public class Policy {
             String applyUrl,
             boolean verified,
             LocalDate checkedOn,
+            Collection<Long> regionIds,
             String updatedBy) {
         this.type = Objects.requireNonNull(type, "정책 분류는 null 일 수 없습니다.");
+        this.regionIds = requireRegions(type, regionIds);
         this.name = requireText(name, "정책명");
         this.benefitDetail = blankToNull(benefitDetail);
         this.targetAudience = blankToNull(targetAudience);
@@ -200,6 +221,31 @@ public class Policy {
         return !endsBeforeOther && !startsAfterOther;
     }
 
+    /**
+     * 이 지역에 뜨는 정책인가(#631) — 대상 지역을 누가 정하느냐에 따라 보는 것이 다르다.
+     *
+     * @param regionTags 그 지역에 붙은 태그
+     */
+    public boolean appliesTo(long regionId, Set<RegionTagType> regionTags) {
+        if (type.picksRegions()) {
+            return regionIds.contains(regionId);
+        }
+        return regionTags.contains(type.targetTag());
+    }
+
+    /**
+     * 같은 분류의 다른 정책과 <b>같은 지역에</b> 뜨는가(#631).
+     *
+     * <p>분류가 지역을 정하면 같은 분류끼리는 늘 같은 지역이다. 정책마다 고르는 분류는 고른 지역이 하나라도
+     * 겹칠 때만 같은 뱃지가 한 지역에 둘 뜬다 — 화천 축제와 태백 지원은 함께 켜져도 된다.
+     */
+    public boolean sharesRegionWith(Collection<Long> otherRegionIds) {
+        if (!type.picksRegions()) {
+            return true;
+        }
+        return otherRegionIds != null && otherRegionIds.stream().anyMatch(regionIds::contains);
+    }
+
     /** 이 정책의 뱃지 문구 (분류가 소유). */
     public String badgeText() {
         return type.badgeText();
@@ -208,6 +254,22 @@ public class Policy {
     /** 오늘 사용자 화면에 뜨는가(#627) — 저장 직후 알림이 어드민에게 그 사실을 말해 준다. */
     public PolicyVisibility visibilityOn(LocalDate today) {
         return PolicyVisibility.of(this, today);
+    }
+
+    /**
+     * 정책마다 지역을 고르는 분류는 <b>하나 이상</b> 골라야 한다(#631). 안 고르면 저장은 되는데 어디에도 안
+     * 떠, "등록했는데 왜 안 나오지" 가 된다.
+     *
+     * <p>지역을 분류가 정하는 경우는 받은 값을 버린다. 분류를 바꿔 저장할 때 이전 선택이 남으면 출처가 둘이 된다.
+     */
+    private static Set<Long> requireRegions(PolicyType type, Collection<Long> regionIds) {
+        if (!type.picksRegions()) {
+            return Set.of();
+        }
+        if (regionIds == null || regionIds.isEmpty()) {
+            throw PolicyException.noRegionPicked();
+        }
+        return Collections.unmodifiableSet(new TreeSet<>(regionIds));
     }
 
     /**

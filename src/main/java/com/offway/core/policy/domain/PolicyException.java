@@ -33,4 +33,14 @@ public final class PolicyException extends BaseException {
     public static PolicyException concurrentSave() {
         return new PolicyException(PolicyErrorCode.CONCURRENT_SAVE);
     }
+
+    /** 지역을 고르는 분류인데 하나도 안 골랐다(#631). */
+    public static PolicyException noRegionPicked() {
+        return new PolicyException(PolicyErrorCode.NO_REGION_PICKED);
+    }
+
+    /** 고를 수 없는 지역이 섞였다(#631). */
+    public static PolicyException regionNotPickable() {
+        return new PolicyException(PolicyErrorCode.REGION_NOT_PICKABLE);
+    }
 }

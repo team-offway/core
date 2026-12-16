@@ -64,7 +64,7 @@ class PolicyBadgeRaceIntegrationTest {
 
     private static PolicyCommand command(String name) {
         return new PolicyCommand(
-                TYPE, name, "혜택", "전 국민", FROM, TO, null, "https://example.kr", true, LocalDate.of(2026, 9, 3));
+                TYPE, name, "혜택", "전 국민", FROM, TO, null, "https://example.kr", true, LocalDate.of(2026, 9, 3), null);
     }
 
     /**

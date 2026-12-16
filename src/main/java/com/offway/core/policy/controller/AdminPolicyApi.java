@@ -67,12 +67,14 @@ public interface AdminPolicyApi {
     @ApiResponse(responseCode = "201", description = "생성 성공")
     @ApiResponse(
             responseCode = "400",
-            description = "필수값 누락·길이 초과 · https 아닌 신청 주소(POLICY-002) · 시작일이 종료일보다 늦음(POLICY-003)")
+            description = "필수값 누락·길이 초과 · https 아닌 신청 주소(POLICY-002) · 시작일이 종료일보다 늦음(POLICY-003)"
+                    + " · 지자체 혜택 분류인데 대상 지역을 안 고름(POLICY-006) · 인구감소지역 밖이나 없는 지역을 고름(POLICY-007)")
     @ApiResponse(responseCode = "401", description = "자격증명 없음")
     @ApiResponse(responseCode = "403", description = "어드민이 아님")
     @ApiResponse(
             responseCode = "409",
-            description = "같은 분류가 이미 그 기간에 노출됨(POLICY-004) — 뱃지가 두 개 뜬다 · 같은 분류를 다른 관리자가 저장 중(POLICY-005)")
+            description = "같은 분류가 이미 그 기간에 노출됨(POLICY-004) — 뱃지가 두 개 뜬다. 지자체 혜택 분류는 고른 지역이 겹칠 때만"
+                    + " · 같은 분류를 다른 관리자가 저장 중(POLICY-005)")
     ApiResponseBody<AdminPolicyResponse> create(UUID adminUserId, AdminPolicyRequest request);
 
     @Operation(

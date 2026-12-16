@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * 정책 한 건의 <b>그 순간의 값</b>(#627) — 수정 전후를 견주고, 지운 뒤에도 무엇이었는지 말하려고 둔다.
@@ -30,7 +31,8 @@ public record PolicySnapshot(
         String periodNote,
         String applyUrl,
         boolean verified,
-        LocalDate checkedOn) {
+        LocalDate checkedOn,
+        Set<Long> regionIds) {
 
     /** 기간이 비었을 때 사람이 읽을 말 — {@link Policy#isActiveOn} 이 null 을 상시로 읽는 것과 맞춘다. */
     private static final String OPEN_ENDED = "상시";
@@ -38,6 +40,7 @@ public record PolicySnapshot(
     public PolicySnapshot {
         Objects.requireNonNull(type, "정책 분류는 null 일 수 없습니다.");
         Objects.requireNonNull(name, "정책명은 null 일 수 없습니다.");
+        regionIds = regionIds == null ? Set.of() : Set.copyOf(regionIds);
     }
 
     public static PolicySnapshot of(Policy policy) {
@@ -51,7 +54,8 @@ public record PolicySnapshot(
                 policy.getPeriodNote(),
                 policy.getApplyUrl(),
                 policy.isVerified(),
-                policy.getCheckedOn());
+                policy.getCheckedOn(),
+                policy.getRegionIds());
     }
 
     /** 사용자에게 뜰 뱃지 문구 — 분류가 소유한다. */
@@ -94,6 +98,12 @@ public record PolicySnapshot(
         // 백오피스에서 본다.
         if (!Objects.equals(applyUrl, after.applyUrl)) {
             changes.add("신청 주소 수정");
+        }
+        // 지역 이름까지 싣지 않는다 — 수십 곳을 고를 수 있어 알림이 길어진다. 몇 곳인지와 바뀐 사실이면 된다(#631).
+        if (!regionIds.equals(after.regionIds)) {
+            changes.add(regionIds.size() == after.regionIds.size()
+                    ? "대상 지역 수정(%d곳)".formatted(after.regionIds.size())
+                    : "대상 지역 %d곳 → %d곳".formatted(regionIds.size(), after.regionIds.size()));
         }
         if (!Objects.equals(benefitDetail, after.benefitDetail)) {
             changes.add("혜택 상세 수정");

@@ -62,16 +62,46 @@ public enum PolicyType {
     CHUNGNAM_TRAVEL_FESTA("숙박 추가할인", RegionTagType.CHUNGNAM_TRAVEL_FESTA, BenefitScope.LODGING),
 
     /** 반하다! 경북 — 열차운임과 역사매장이용권을 묶은 상품의 결제액 환급. */
-    GYEONGBUK_RAIL_REFUND("경북여행 50% 환급", RegionTagType.GYEONGBUK_RAIL_REFUND, null);
+    GYEONGBUK_RAIL_REFUND("경북여행 50% 환급", RegionTagType.GYEONGBUK_RAIL_REFUND, null),
+
+    /**
+     * 지자체 혜택·행사 — <b>대상 지역을 정책마다 백오피스에서 고른다</b>(#631).
+     *
+     * <p>다른 분류는 대상 지역을 분류가 정해, 지자체 하나가 여는 혜택(화천산천어축제 상품권 환원, 태백 체류
+     * 지원 등)을 넣으려면 매번 분류·태그·시드를 더하는 PR 이 필요했다. 그런 행사는 몇 주 열렸다 닫혀 PR 속도로는
+     * 못 따라간다. 이 분류는 저장할 때 지역을 함께 받는다.
+     *
+     * <p>여기 적힌 태그는 대상이 아니라 <b>고를 수 있는 후보</b>다 — 인구감소지역 89곳 밖은 고를 수 없다.
+     */
+    LOCAL_EVENT("지자체 혜택", RegionTagType.POPULATION_DECLINE, null, RegionSelection.PER_POLICY);
 
     private final String badgeText;
     private final RegionTagType targetTag;
     private final BenefitScope targetScope;
+    private final RegionSelection regionSelection;
 
     PolicyType(String badgeText, RegionTagType targetTag, BenefitScope targetScope) {
+        this(badgeText, targetTag, targetScope, RegionSelection.BY_TYPE);
+    }
+
+    PolicyType(String badgeText, RegionTagType targetTag, BenefitScope targetScope, RegionSelection regionSelection) {
         this.badgeText = badgeText;
         this.targetTag = targetTag;
         this.targetScope = targetScope;
+        this.regionSelection = regionSelection;
+    }
+
+    /** 대상 지역을 누가 정하는가. */
+    public enum RegionSelection {
+        /** 분류의 태그가 정한다 — 그 태그가 붙은 지역 전부. */
+        BY_TYPE,
+        /** 정책마다 백오피스에서 고른다 — 분류의 태그는 고를 수 있는 후보다. */
+        PER_POLICY
+    }
+
+    /** 대상 지역을 정책마다 고르는 분류인가(#631). */
+    public boolean picksRegions() {
+        return regionSelection == RegionSelection.PER_POLICY;
     }
 
     /** 지역 카드·코스에 노출하는 짧은 뱃지 문구. */
@@ -79,7 +109,10 @@ public enum PolicyType {
         return badgeText;
     }
 
-    /** 이 혜택이 적용되는 지역을 가려내는 태그. */
+    /**
+     * 이 혜택이 적용되는 지역을 가려내는 태그. {@link #picksRegions()} 인 분류에서는 대상이 아니라
+     * <b>고를 수 있는 후보</b>를 가려낸다.
+     */
     public RegionTagType targetTag() {
         return targetTag;
     }
